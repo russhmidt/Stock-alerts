@@ -5,8 +5,15 @@ import os
 import requests
 import yfinance as yf
 
-TICKERS = ["AAPL", "MRVL", "UTI", "BE", "ANT"]
-STEP = 3.0
+# Тикер: шаг в долларах
+STEPS = {
+    "AAPL": 10.0,
+    "NVDA": 3.0,
+    "MRVL": 3.0,
+    "UTI": 1.0,
+    "ANT": 5.0,
+    "BE": 5.0,
+}
 STATE_FILE = "state.json"
 
 TOKEN = os.environ["TG_TOKEN"]
@@ -33,24 +40,24 @@ def main():
             state = json.load(f)
 
     messages = []
-    for t in TICKERS:
+    for t, step in STEPS.items():
         p = get_price(t)
         if p is None:
             continue
 
         if t not in state:
             state[t] = {"base": p, "level": 0}
-            messages.append(f"✅ {t}: точка отсчёта {p:.2f}$ "
-                            f"(жду {p - STEP:.2f}$ / {p + STEP:.2f}$)")
+            messages.append(f"✅ {t}: точка отсчёта {p:.2f}$, шаг {step:g}$ "
+                            f"(жду {p - step:.2f}$ / {p + step:.2f}$)")
             continue
 
         base, old = state[t]["base"], state[t]["level"]
         diff = p - base
-        level = int(diff / STEP)
+        level = int(diff / step)
         if level != old:
             arrow = "🟢" if level > old else "🔴"
-            note = (f"вернулась в коридор ±{STEP:.0f}$" if level == 0
-                    else f"пробит уровень {base + level * STEP:.2f}$")
+            note = (f"вернулась в коридор ±{step:g}$" if level == 0
+                    else f"пробит уровень {base + level * step:.2f}$")
             messages.append(f"{arrow} {t} {p:.2f}$ — {note}. "
                             f"От {base:.2f}$: {diff:+.2f}$ ({diff / base * 100:+.2f}%)")
             state[t]["level"] = level
