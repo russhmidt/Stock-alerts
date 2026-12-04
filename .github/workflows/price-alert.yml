@@ -24,7 +24,7 @@ jobs:
 
       - run: pip install yfinance requests
 
-      - run: python Price_alert.py
+      - run: python *.py
         env:
           TG_TOKEN: ${{ secrets.TG_TOKEN }}
           TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
