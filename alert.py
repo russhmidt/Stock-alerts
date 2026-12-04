@@ -1,5 +1,4 @@
 import json
-import math
 import os
 
 import requests
@@ -26,9 +25,11 @@ def send(text):
 
 
 def get_price(ticker):
+    """Последняя цена с учётом пре- и постмаркета."""
     try:
-        p = yf.Ticker(ticker).fast_info["last_price"]
-        return None if p is None or math.isnan(p) else float(p)
+        h = yf.Ticker(ticker).history(period="5d", interval="1m", prepost=True)
+        closes = h["Close"].dropna()
+        return float(closes.iloc[-1]) if not closes.empty else None
     except Exception:
         return None
 
