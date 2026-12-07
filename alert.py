@@ -1,5 +1,6 @@
 import json
 import os
+from datetime import datetime, timedelta, timezone
 
 import requests
 import yfinance as yf
@@ -14,6 +15,10 @@ STEPS = {
     "BE": 5.0,
 }
 STATE_FILE = "state.json"
+
+# Утренние новости: отправляются один раз в день, начиная с этого часа (Ташкент)
+NEWS_HOUR = 9
+TASHKENT = timezone(timedelta(hours=5))
 
 TOKEN = os.environ["TG_TOKEN"]
 CHAT_ID = os.environ["TG_CHAT_ID"]
@@ -62,6 +67,17 @@ def main():
             messages.append(f"{arrow} {t} {p:.2f}$ — {note}. "
                             f"От {base:.2f}$: {diff:+.2f}$ ({diff / base * 100:+.2f}%)")
             state[t]["level"] = level
+
+    # Утренние новости — один раз в день после NEWS_HOUR по Ташкенту
+    now = datetime.now(TASHKENT)
+    today = now.strftime("%Y-%m-%d")
+    if now.hour >= NEWS_HOUR and state.get("_news_sent") != today:
+        try:
+            import news
+            news.main()
+            state["_news_sent"] = today
+        except Exception as e:
+            print("Новости не отправлены:", e)
 
     with open(STATE_FILE, "w", encoding="utf-8") as f:
         json.dump(state, f, ensure_ascii=False, indent=2)
