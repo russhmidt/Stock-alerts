@@ -25,26 +25,47 @@ CHAT_ID = os.environ["TG_CHAT_ID"]
 UA = {"User-Agent": "Mozilla/5.0"}
 
 
-def ru(text):
-    """Перевод на русский: Google (gtx), запасной вариант MyMemory."""
-    try:
-        r = requests.get("https://translate.googleapis.com/translate_a/single",
-                         params={"client": "gtx", "sl": "auto", "tl": "ru",
-                                 "dt": "t", "q": text}, timeout=10)
-        out = "".join(part[0] for part in r.json()[0] if part[0])
-        if out:
-            return out
-    except Exception:
-        pass
-    try:
-        r = requests.get("https://api.mymemory.translated.net/get",
-                         params={"q": text, "langpair": "en|ru"}, timeout=10)
-        out = r.json()["responseData"]["translatedText"]
-        if out:
-            return out
-    except Exception:
-        pass
-    return text
+def _google_batch(texts):
+    """Один запрос к Google на все заголовки сразу (меньше шансов упереться в лимит)."""
+    r = requests.get("https://translate.googleapis.com/translate_a/single",
+                     params={"client": "gtx", "sl": "auto", "tl": "ru", "dt": "t",
+                             "q": "\n".join(texts)},
+                     headers=UA, timeout=20)
+    r.raise_for_status()
+    out = "".join(part[0] for part in r.json()[0] if part[0])
+    lines = [l.strip() for l in out.split("\n")]
+    if len(lines) != len(texts):
+        raise ValueError("lines mismatch")
+    return lines
+
+
+def _mymemory(text):
+    r = requests.get("https://api.mymemory.translated.net/get",
+                     params={"q": text, "langpair": "en|ru"}, timeout=10)
+    data = r.json()
+    out = (data.get("responseData") or {}).get("translatedText") or ""
+    # при исчерпании лимита MyMemory возвращает предупреждение вместо перевода
+    if data.get("responseStatus") != 200 or "MYMEMORY WARNING" in out.upper():
+        raise ValueError("mymemory limit")
+    return out
+
+
+def translate_all(texts):
+    """Переводит список заголовков. Если переводчики недоступны — оставляет оригинал."""
+    if not texts:
+        return []
+    for attempt in range(3):
+        try:
+            return _google_batch(texts)
+        except Exception:
+            time.sleep(3)
+    result = []
+    for t in texts:
+        try:
+            result.append(_mymemory(t))
+        except Exception:
+            result.append(t)
+    return result
 
 
 def yahoo_news(ticker):
@@ -97,6 +118,7 @@ def google_news(name):
 def main():
     since = time.time() - HOURS * 3600
     parts = ["📰 <b>Новости за сутки</b>"]
+    sections = []
     for t, name in COMPANIES.items():
         key_words = name.lower().split()[0]
         seen, picked = set(), []
@@ -116,7 +138,12 @@ def main():
             picked.append(n)
             if len(picked) >= PER_TICKER:
                 break
-        lines = [f'• <a href="{html.escape(n["url"])}">{html.escape(ru(n["title"]))}</a>'
+        sections.append((t, picked))
+
+    titles = [" ".join(n["title"].split()) for _, picked in sections for n in picked]
+    ru_titles = iter(translate_all(titles))
+    for t, picked in sections:
+        lines = [f'• <a href="{html.escape(n["url"])}">{html.escape(next(ru_titles))}</a>'
                  f' <i>({html.escape(n["src"])})</i>' for n in picked]
         parts.append(f"<b>{t}</b>\n" + ("\n".join(lines) if lines else "— новостей нет"))
 
