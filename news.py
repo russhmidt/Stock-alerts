@@ -25,8 +25,25 @@ CHAT_ID = os.environ["TG_CHAT_ID"]
 UA = {"User-Agent": "Mozilla/5.0"}
 
 
+def _has_cyrillic(lines):
+    ok = sum(1 for l in lines if any("а" <= ch.lower() <= "я" for ch in l))
+    return ok >= max(1, len(lines) // 2)
+
+
+def _microsoft(texts):
+    """Бесплатный переводчик Microsoft (тот, что встроен в браузер Edge)."""
+    token = requests.get("https://edge.microsoft.com/translate/auth",
+                         headers=UA, timeout=15).text.strip()
+    r = requests.post("https://api-edge.cognitive.microsofttranslator.com/translate",
+                      params={"from": "", "to": "ru", "api-version": "3.0"},
+                      headers={"Authorization": f"Bearer {token}",
+                               "Content-Type": "application/json", **UA},
+                      json=[{"Text": t} for t in texts], timeout=20)
+    r.raise_for_status()
+    return [item["translations"][0]["text"] for item in r.json()]
+
+
 def _google_batch(texts):
-    """Один запрос к Google на все заголовки сразу (меньше шансов упереться в лимит)."""
     r = requests.get("https://translate.googleapis.com/translate_a/single",
                      params={"client": "gtx", "sl": "auto", "tl": "ru", "dt": "t",
                              "q": "\n".join(texts)},
@@ -39,33 +56,49 @@ def _google_batch(texts):
     return lines
 
 
-def _mymemory(text):
-    r = requests.get("https://api.mymemory.translated.net/get",
-                     params={"q": text, "langpair": "en|ru"}, timeout=10)
-    data = r.json()
-    out = (data.get("responseData") or {}).get("translatedText") or ""
-    # при исчерпании лимита MyMemory возвращает предупреждение вместо перевода
-    if data.get("responseStatus") != 200 or "MYMEMORY WARNING" in out.upper():
-        raise ValueError("mymemory limit")
+def _google_clients5(texts):
+    out = []
+    for t in texts:
+        r = requests.get("https://clients5.google.com/translate_a/t",
+                         params={"client": "dict-chrome-ex", "sl": "auto", "tl": "ru", "q": t},
+                         headers=UA, timeout=15)
+        r.raise_for_status()
+        data = r.json()
+        item = data[0] if isinstance(data, list) else data
+        out.append(item[0] if isinstance(item, list) else str(item))
+    return out
+
+
+def _mymemory(texts):
+    out = []
+    for t in texts:
+        r = requests.get("https://api.mymemory.translated.net/get",
+                         params={"q": t, "langpair": "en|ru"}, timeout=10)
+        data = r.json()
+        tr = (data.get("responseData") or {}).get("translatedText") or ""
+        # при исчерпании лимита MyMemory возвращает предупреждение вместо перевода
+        if data.get("responseStatus") != 200 or "MYMEMORY WARNING" in tr.upper():
+            raise ValueError("mymemory limit")
+        out.append(tr)
     return out
 
 
 def translate_all(texts):
-    """Переводит список заголовков. Если переводчики недоступны — оставляет оригинал."""
+    """Пробует несколько бесплатных переводчиков по очереди. Если все недоступны — оригинал."""
     if not texts:
         return []
-    for attempt in range(3):
+    for name, fn in [("Microsoft", _microsoft), ("Google", _google_batch),
+                     ("Google-2", _google_clients5), ("MyMemory", _mymemory)]:
         try:
-            return _google_batch(texts)
-        except Exception:
-            time.sleep(3)
-    result = []
-    for t in texts:
-        try:
-            result.append(_mymemory(t))
-        except Exception:
-            result.append(t)
-    return result
+            res = fn(texts)
+            if len(res) == len(texts) and _has_cyrillic(res):
+                print(f"Перевод: {name} — OK")
+                return res
+            print(f"Перевод: {name} — вернул не русский текст")
+        except Exception as e:
+            print(f"Перевод: {name} — ошибка: {e}")
+    print("Перевод: все переводчики недоступны, отправляю оригинал")
+    return texts
 
 
 def yahoo_news(ticker):
