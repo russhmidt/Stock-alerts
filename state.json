@@ -1,3 +1,27 @@
 {
-  "_news_sent": "2026-12-23"
+  "_news_sent": "2026-12-23",
+  "AAPL": {
+    "base": 341.01,
+    "level": 0
+  },
+  "NVDA": {
+    "base": 135.8833,
+    "level": 0
+  },
+  "MRVL": {
+    "base": 162.3313,
+    "level": -1
+  },
+  "UTI": {
+    "base": 26.93,
+    "level": 0
+  },
+  "ANT": {
+    "base": 139.7014,
+    "level": 0
+  },
+  "BE": {
+    "base": 208.0,
+    "level": 0
+  }
 }
