@@ -1,4 +1,5 @@
 import json
+import math
 import os
 from datetime import datetime, timedelta, timezone
 
@@ -39,6 +40,15 @@ def get_price(ticker):
         return None
 
 
+def get_prev_close(ticker):
+    """Цена закрытия предыдущего торгового дня (основная сессия)."""
+    try:
+        v = yf.Ticker(ticker).fast_info["previous_close"]
+        return None if v is None or math.isnan(v) else float(v)
+    except Exception:
+        return None
+
+
 def main():
     state = {}
     if os.path.exists(STATE_FILE):
@@ -52,9 +62,20 @@ def main():
             continue
 
         if t not in state:
-            state[t] = {"base": p, "level": 0}
-            messages.append(f"✅ {t}: точка отсчёта {p:.2f}$, шаг {step:g}$ "
-                            f"(жду {p - step:.2f}$ / {p + step:.2f}$)")
+            # новая точка отсчёта — цена закрытия предыдущего торгового дня
+            base = get_prev_close(t) or p
+            level = int((p - base) / step)
+            state[t] = {"base": base, "level": level}
+            # ближайшие уровни, при пересечении которых придёт сообщение
+            if level > 0:
+                lo, hi = base + level * step, base + (level + 1) * step
+            elif level < 0:
+                lo, hi = base + (level - 1) * step, base + level * step
+            else:
+                lo, hi = base - step, base + step
+            messages.append(f"✅ {t}: точка отсчёта {base:.2f}$ (закрытие пред. дня), "
+                            f"шаг {step:g}$. Сейчас {p:.2f}$ ({p - base:+.2f}$). "
+                            f"Жду {lo:.2f}$ / {hi:.2f}$")
             continue
 
         base, old = state[t]["base"], state[t]["level"]
@@ -63,7 +84,7 @@ def main():
         if level != old:
             arrow = "🟢" if level > old else "🔴"
             note = (f"вернулась в коридор ±{step:g}$" if level == 0
-                    else f"пробит уровень {base + level * step:.2f}$")
+                    else f"пробит уровень {base + (level if abs(level) > abs(old) else old) * step:.2f}$")
             messages.append(f"{arrow} {t} {p:.2f}$ — {note}. "
                             f"От {base:.2f}$: {diff:+.2f}$ ({diff / base * 100:+.2f}%)")
             state[t]["level"] = level
