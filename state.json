@@ -6,11 +6,11 @@
   },
   "NVDA": {
     "base": 135.8833,
-    "level": 1
+    "level": 0
   },
   "MRVL": {
     "base": 162.3313,
-    "level": 0
+    "level": -2
   },
   "UTI": {
     "base": 26.93,
@@ -18,7 +18,7 @@
   },
   "ANT": {
     "base": 139.7014,
-    "level": 3
+    "level": 2
   },
   "BE": {
     "base": 208.0,
